@@ -1,0 +1,113 @@
+// ============================================================================
+// FIRESTORE SECURITY RULES - Backend-Firebase-TpFinal
+// ============================================================================
+// Este archivo define quién puede leer/escribir datos en Firestore.
+// Aunque esta demo no usa Firestore activamente (usamos Auth + Custom Claims
+// + Cloud Messaging), dejamos estas reglas documentadas como referencia para
+// cuando se agregue persistencia de datos (ej: guardar tokens de dispositivo,
+// historial de notificaciones, perfiles de usuario, etc.)
+//
+// Cómo aplicar estas reglas:
+//   firebase deploy --only firestore:rules
+// (requiere Firebase CLI instalado y `firebase init firestore` configurado)
+// ============================================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Función helper: verifica si el usuario está autenticado
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ------------------------------------------------------------------
+    // Función helper: verifica si el usuario tiene el custom claim "admin"
+    // Este claim se asigna desde el backend (AdminRoleService.setAdminRole)
+    // usando Firebase Admin SDK: setCustomUserClaims(uid, {admin: true})
+    // ------------------------------------------------------------------
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // ------------------------------------------------------------------
+    // Función helper: verifica si el usuario autenticado es el dueño
+    // del documento (comparando su UID con el campo "uid" o el ID del doc)
+    // ------------------------------------------------------------------
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ==================================================================
+    // COLECCIÓN: /users/{userId}
+    // Perfil básico de cada usuario (nombre, email, preferencias, etc.)
+    // ==================================================================
+    match /users/{userId} {
+      // Cualquier usuario autenticado puede LEER su propio perfil.
+      // Los admins pueden leer el perfil de cualquier usuario.
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Solo el propio usuario puede crear/actualizar su perfil.
+      // Evita que un usuario modifique el perfil de otro.
+      allow create, update: if isOwner(userId);
+
+      // Solo un admin puede eliminar perfiles de usuarios.
+      allow delete: if isAdmin();
+    }
+
+    // ==================================================================
+    // COLECCIÓN: /deviceTokens/{tokenId}
+    // Guarda los Device Tokens de FCM asociados a cada usuario, para
+    // poder enviarles notificaciones push desde el backend sin depender
+    // de que el frontend reenvíe el token en cada sesión.
+    // ==================================================================
+    match /deviceTokens/{tokenId} {
+      // El usuario dueño del token puede leer/escribir su propio registro.
+      // Se espera que el documento tenga un campo "uid" con el UID del dueño.
+      allow read, write: if isSignedIn() &&
+                             request.auth.uid == resource.data.uid;
+
+      // Al crear, se valida que el uid del nuevo doc coincida con el
+      // usuario autenticado (no puede registrar tokens a nombre de otro).
+      allow create: if isSignedIn() &&
+                       request.auth.uid == request.resource.data.uid;
+
+      // Los admins pueden leer todos los tokens (ej: para enviar
+      // notificaciones masivas o hacer soporte).
+      allow read: if isAdmin();
+    }
+
+    // ==================================================================
+    // COLECCIÓN: /notificationsHistory/{notificationId}
+    // Historial de notificaciones enviadas (auditoría).
+    // Solo el backend (vía Admin SDK, que ignora estas reglas) debería
+    // escribir aquí. Los usuarios solo pueden leer su propio historial.
+    // ==================================================================
+    match /notificationsHistory/{notificationId} {
+      // Lectura: el usuario puede ver las notificaciones que le enviaron.
+      allow read: if isSignedIn() &&
+                     request.auth.uid == resource.data.recipientUid;
+
+      // Los admins pueden ver todo el historial.
+      allow read: if isAdmin();
+
+      // Nadie puede escribir directamente desde el cliente.
+      // Todas las escrituras deben pasar por el backend con Admin SDK,
+      // que usa credenciales de servicio y BYPASSEA estas reglas.
+      allow write: if false;
+    }
+
+    // ==================================================================
+    // REGLA POR DEFECTO: denegar todo lo que no esté explícitamente
+    // permitido arriba. Esto sigue el principio de "seguridad por
+    // defecto" (deny-by-default), una buena práctica recomendada
+    // por Firebase.
+    // ==================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

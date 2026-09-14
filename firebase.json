@@ -1,0 +1,14 @@
+{
+  "//": "Configuración de Firebase CLI para el proyecto Backend-Firebase-TpFinal.",
+  "//_firestore": "Apunta a firestore.rules, documentado con reglas de ejemplo (users, deviceTokens, notificationsHistory).",
+  "//_storage": "Apunta a storage.rules, documentado con reglas de ejemplo (profile-photos, notification-assets).",
+  "//_hosting": "No se usa en esta demo (el frontend corre con Vite en localhost). Se podría agregar a futuro con 'firebase init hosting'.",
+
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

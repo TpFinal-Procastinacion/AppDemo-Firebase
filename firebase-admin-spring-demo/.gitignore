@@ -1,0 +1,5 @@
+target/
+*.log
+
+# Firebase service account secret
+serviceAccountKey.json

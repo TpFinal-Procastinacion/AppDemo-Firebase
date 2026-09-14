@@ -1,0 +1,90 @@
+// ============================================================================
+// FIREBASE STORAGE SECURITY RULES - Backend-Firebase-TpFinal
+// ============================================================================
+// Estas reglas controlan quién puede subir/descargar archivos en Cloud
+// Storage for Firebase (ej: fotos de perfil, íconos de notificaciones,
+// adjuntos, etc.). Esta demo no usa Storage activamente, pero se documenta
+// para futuras extensiones del proyecto.
+//
+// Cómo aplicar estas reglas:
+//   firebase deploy --only storage
+// ============================================================================
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ------------------------------------------------------------------
+    // Helper: usuario autenticado
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ------------------------------------------------------------------
+    // Helper: usuario con rol admin (mismo custom claim que en backend)
+    // ------------------------------------------------------------------
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // ------------------------------------------------------------------
+    // Helper: valida que el archivo no supere cierto tamaño (en bytes)
+    // Ej: 5 MB máximo para evitar abuso de almacenamiento.
+    // ------------------------------------------------------------------
+    function isValidSize() {
+      return request.resource.size < 5 * 1024 * 1024; // 5 MB
+    }
+
+    // ------------------------------------------------------------------
+    // Helper: valida que el archivo subido sea una imagen
+    // ------------------------------------------------------------------
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    // ==================================================================
+    // PATH: /profile-photos/{userId}/{fileName}
+    // Fotos de perfil de cada usuario.
+    // ==================================================================
+    match /profile-photos/{userId}/{fileName} {
+      // Cualquiera autenticado puede VER las fotos de perfil (público
+      // dentro de la app). Si se quisiera privado, cambiar a isOwner.
+      allow read: if isSignedIn();
+
+      // Solo el dueño puede subir/reemplazar su propia foto de perfil.
+      // Se valida que sea imagen y no supere el tamaño máximo.
+      allow write: if isSignedIn() &&
+                      request.auth.uid == userId &&
+                      isImage() &&
+                      isValidSize();
+
+      // Solo el dueño o un admin pueden borrar la foto.
+      allow delete: if isSignedIn() &&
+                       (request.auth.uid == userId || isAdmin());
+    }
+
+    // ==================================================================
+    // PATH: /notification-assets/{fileName}
+    // Recursos usados en notificaciones push (íconos, imágenes de FCM).
+    // Solo administradores pueden subir contenido aquí, ya que se usa
+    // para las notificaciones que se envían a todos los usuarios.
+    // ==================================================================
+    match /notification-assets/{fileName} {
+      // Lectura pública (necesaria para que FCM pueda mostrar el ícono).
+      allow read: if true;
+
+      // Solo admins pueden subir/actualizar/borrar assets de notificaciones.
+      allow write: if isAdmin() && isImage() && isValidSize();
+      allow delete: if isAdmin();
+    }
+
+    // ==================================================================
+    // REGLA POR DEFECTO: denegar todo lo demás (deny-by-default).
+    // ==================================================================
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
