@@ -19,7 +19,11 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             throws Exception {
 
         // Solo verificar para endpoints /api/admin (excepto /api/admin/set-admin y /api/admin/remove-admin para demo)
-        if (request.getRequestURI().startsWith("/api/admin/dashboard")) {
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+        String uri = request.getRequestURI();
+        if (uri.startsWith("/api/admin/") || uri.startsWith("/api/ai/")) {
             String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
             
             if (!StringUtils.hasText(authHeader) || !authHeader.startsWith("Bearer ")) {
